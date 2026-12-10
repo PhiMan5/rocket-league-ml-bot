@@ -59,7 +59,7 @@ scripts\train.bat          REM starts / resumes training
 
 ### How long?
 
-These are rough numbers for a Ryzen 5 3600X with 10 simulator processes, at about 8–15k steps per second. 1 step is 1/15 s of game time.
+These are rough numbers for a Ryzen 5 3600X with 10 simulator processes, at about 5–10k steps per second. 1 step is 1/15 s of game time. At 5k steps per second, double the times.
 
 | Steps | Time | What you should see |
 |---|---|---|
@@ -178,4 +178,9 @@ tests/                 python -m pytest -q
 - **The bot just sits there:** check the bot's console window for errors. Make sure `.venv` exists, because `bot.toml` runs `..\.venv\Scripts\python.exe`.
 - **No HUD in game:** rendering may be toggled off. Check that `enable_rendering = true` is set in the match file.
 - **Dashboard says "Waiting for training…":** start the dashboard *before* or while `train.py` runs. It updates after each training iteration, every few seconds.
+- **Training is slow:** every iteration prints a line like
+  `[speed] 4,500 steps/s overall | simulating 9.0s (5,500 steps/s) | network update 2.1s (19% of the time)`.
+  The same numbers are in the dashboard charts.
+  - **Network update takes more than ~25% of the time:** the network is the bottleneck. Check that the console says `Using device cuda`. Then try `--epochs 1`, or start over with a smaller network: `--fresh --net medium`.
+  - **Simulating is slow:** the CPU is the bottleneck. In Task Manager, the CPU should be near 100%. If it isn't, try `--n-proc 12` or `--n-proc 14`. Close Rocket League and other heavy programs, and use the Windows "High performance" power plan. Windows Defender scanning the Python processes can also cost speed, so you can add the project folder as an exclusion.
 - **`Using device cpu` although you have a GPU:** the CPU build of PyTorch was installed. Run `.venv\Scripts\python -m pip install torch --force-reinstall --index-url https://download.pytorch.org/whl/cu126`.
