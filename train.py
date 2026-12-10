@@ -95,6 +95,15 @@ def attach_visualizer(learner, url: str, stage_name: str = "", enabled: bool = T
             values["Stage"] = [st.name for st in STAGES].index(stage_name) + 1 if stage_name else None
             values["Mean Step Reward"] = float(exp.rewards.mean().item()) if len(exp.rewards) else None
 
+            if enabled:  # lets the dashboard show the CURRENT network for the live match view
+                try:
+                    import torch
+
+                    tmp = config.LIVE_POLICY_FILE.with_suffix(".tmp")
+                    torch.save(ppo.policy.state_dict(), tmp)
+                    os.replace(tmp, config.LIVE_POLICY_FILE)
+                except OSError:  # file briefly in use by the dashboard (Windows); next iteration
+                    pass
             pub.publish(metrics_message(ts, values))
             pub.publish(snap.network_message(ppo.policy, ts))
             if batch is not None:
@@ -173,6 +182,8 @@ def run_stage(args, load_from: Path | None, stage, policy_layers, critic_layers,
 
 def main():
     args = parse_args()
+    if args.no_viz:
+        os.environ["MLBOT_LIVE"] = "0"  # inherited by the simulator processes
     import torch
 
     from mlbot.model import find_latest_run_checkpoint

@@ -42,6 +42,13 @@ h2 { font-size: 14px; margin: 0; font-weight: 600; }
   padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12px; }
 .ghost:hover { color: var(--text-primary); }
 
+.field-wrap { position: relative; height: 380px; }
+#field { width: 100%; height: 100%; display: block; }
+.speed { display: flex; gap: 4px; align-items: center; }
+.speed button { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary);
+  border-radius: 6px; padding: 3px 9px; cursor: pointer; font: inherit; font-size: 12px; }
+.speed button.on { color: var(--text-primary); border-color: #555; }
+body.overlay .match-card { display: none; }
 .net-wrap { position: relative; height: 520px; }
 #net { width: 100%; height: 100%; display: block; }
 
@@ -86,6 +93,13 @@ body.overlay header { border: 0; padding: 6px 10px; }
 body.overlay .source, body.overlay .hint, body.overlay .hide-overlay { display: none; }
 body.overlay main { padding: 6px 10px; grid-template-columns: minmax(0, 1fr) 260px; }
 body.overlay .card { background: rgba(17,17,17,.72); }
-body.overlay .net-wrap { height: 360px; }
+body.overlay .field-wrap { position: relative; height: 380px; }
+#field { width: 100%; height: 100%; display: block; }
+.speed { display: flex; gap: 4px; align-items: center; }
+.speed button { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary);
+  border-radius: 6px; padding: 3px 9px; cursor: pointer; font: inherit; font-size: 12px; }
+.speed button.on { color: var(--text-primary); border-color: #555; }
+body.overlay .match-card { display: none; }
+.net-wrap { height: 360px; }
 
 @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
