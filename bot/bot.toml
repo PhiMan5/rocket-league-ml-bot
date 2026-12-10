@@ -1,0 +1,15 @@
+#:schema https://rlbot.org/schemas/agent.json
+[settings]
+name = "ML Bot"
+agent_id = "phiman5/ml-bot"
+loadout_file = "loadout.toml"
+run_command = "..\\.venv\\Scripts\\python.exe bot.py"
+run_command_linux = "../.venv/bin/python bot.py"
+
+[details]
+description = "PPO-trained bot (RLGym v2 + RocketSim) with a live neural-network HUD and dashboard."
+fun_fact = "It started out driving completely at random."
+source_link = "https://github.com/PhiMan5/rocket-league-ml-bot"
+developer = "Philipp"
+language = "rlgym"
+tags = ["1v1"]

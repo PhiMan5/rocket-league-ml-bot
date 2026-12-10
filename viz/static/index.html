@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL Bot · Neural Network</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%23338ced%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">RL Bot <span>neural network</span></div>
+  <div class="source" role="tablist" aria-label="Data source">
+    <button data-source="training" class="on" role="tab">Training</button>
+    <button data-source="game" role="tab">Live game</button>
+  </div>
+  <div class="stats">
+    <div><label>Timesteps</label><b id="s-ts">–</b></div>
+    <div><label>Steps/s</label><b id="s-sps">–</b></div>
+    <div><label>Training time</label><b id="s-hours">–</b></div>
+    <div><label>Reward</label><b id="s-reward">–</b></div>
+  </div>
+  <div id="conn" class="conn off">connecting…</div>
+</header>
+
+<main>
+  <section class="card net-card">
+    <div class="card-head">
+      <h2>Policy network</h2>
+      <p class="hint" id="net-caption">Circles are neurons and lines are the strongest weights. Blue lines are positive weights, red lines are negative, and a brighter circle means a more active neuron.</p>
+    </div>
+    <div class="net-wrap"><canvas id="net"></canvas></div>
+  </section>
+
+  <section class="card decision-card">
+    <div class="card-head"><h2>Decision</h2><p class="hint" id="decision-caption">Top actions by probability</p></div>
+    <ol id="actions"></ol>
+    <div class="entropy">Entropy (uncertainty) <b id="entropy">–</b></div>
+    <div id="game-info" class="game-info"></div>
+  </section>
+
+  <section class="card heat-card wide">
+    <div class="card-head"><h2>Neuron activity</h2><p class="hint">Every neuron of every layer, one cell each. Dark cells are silent and bright cells are firing.</p></div>
+    <div id="heatmaps" class="heatmaps"></div>
+  </section>
+
+  <section class="card learn-card wide hide-overlay">
+    <div class="card-head"><h2>Learning activity per layer</h2><p class="hint">How much each layer's weights changed in the last training iteration, and how many neurons never fire ("dead"). The histograms show each layer's weight distribution.</p></div>
+    <div id="layers" class="layers"></div>
+  </section>
+
+  <section class="card wide hide-overlay">
+    <div class="card-head">
+      <h2>Training curves</h2>
+      <p class="hint">X axis is total simulator steps. Reward should trend up, and entropy slowly down as the bot becomes more confident.</p>
+      <button id="clear-history" class="ghost">Clear history</button>
+    </div>
+    <div id="charts" class="charts"></div>
+  </section>
+</main>
+
+<div id="tip" class="tip" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
