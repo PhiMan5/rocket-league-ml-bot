@@ -21,12 +21,59 @@ from aiohttp import WSMsgType, web
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 HISTORY_FILE = ROOT.parent / "data" / "metrics_history.jsonl"
+LIVE_POLICY_FILE = ROOT.parent / "data" / "live_policy.pt"
 MAX_HISTORY = 20_000
+
+
+class ReplayBrain:
+    """Runs the newest policy on the frames of the live training match, so the
+    network view can follow the match the dashboard is playing back."""
+
+    def __init__(self, policy_file: Path):
+        self.policy_file = policy_file
+        self.model = None
+        self.mtime = 0.0
+        self.checked = 0.0
+        self.snap = None
+
+    def _refresh(self):
+        import time
+
+        if time.time() - self.checked < 3:
+            return
+        self.checked = time.time()
+        try:
+            from mlbot.model import PolicyNet, find_latest_checkpoint
+            from mlbot.snapshot import NetworkSnapshotter
+
+            path = self.policy_file
+            if not path.exists():
+                ckpt = find_latest_checkpoint()
+                if ckpt is None:
+                    return
+                path = ckpt / "PPO_POLICY.pt"
+            mtime = path.stat().st_mtime
+            if self.model is None or mtime > self.mtime:
+                self.model = PolicyNet.load(path)
+                self.mtime = mtime
+                if self.snap is None:
+                    self.snap = NetworkSnapshotter("replay")
+        except Exception as e:  # torch missing, file being written, ...
+            print(f"[replay] could not load policy: {e!r}")
+
+    def activations(self, obs, action, extra) -> dict | None:
+        self._refresh()
+        if self.model is None or len(obs) != self.model.layer_sizes[0]:
+            return None
+        return self.snap.activations_message(self.model, obs, chosen=action, extra=extra)
 
 
 class Hub:
     def __init__(self, history_file: Path | None = HISTORY_FILE):
         self.clients: set[web.WebSocketResponse] = set()
+        self.episodes: dict[str, dict] = {}  # id -> obs/actions kept for the replay brain
+        self.episode_order: deque = deque()
+        self.brain = ReplayBrain(LIVE_POLICY_FILE)
         self.latest: dict[str, dict] = {}  # "<type>:<source>" -> last message
         self.history: deque = deque(maxlen=MAX_HISTORY)
         self.history_file = history_file
@@ -39,6 +86,11 @@ class Hub:
 
     async def publish(self, msg: dict) -> None:
         kind = msg.get("type")
+        if kind == "episode":
+            self.episodes[msg["id"]] = {"obs": msg.pop("obs", []), "actions": msg.get("actions", [])}
+            self.episode_order.append(msg["id"])
+            while len(self.episode_order) > 4:
+                self.episodes.pop(self.episode_order.popleft(), None)
         if kind == "metrics":
             point = {"timestep": msg.get("timestep"), "time": msg.get("time"), **msg.get("values", {})}
             self.history.append(point)
@@ -81,7 +133,16 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     hub.clients.add(ws)
     try:
         async for m in ws:
-            if m.type == WSMsgType.TEXT and m.data == "clear-history":
+            if m.type == WSMsgType.TEXT and m.data.startswith("{"):
+                req = json.loads(m.data)
+                if req.get("type") == "replay-frame":
+                    ep = hub.episodes.get(req.get("episode"))
+                    i = int(req.get("frame", 0))
+                    if ep and 0 <= i < len(ep["obs"]):
+                        msg = hub.brain.activations(ep["obs"][i], ep["actions"][i], {"frame": i, "episode": req["episode"]})
+                        if msg:
+                            await ws.send_str(json.dumps(msg))
+            elif m.type == WSMsgType.TEXT and m.data == "clear-history":
                 hub.history.clear()
                 if hub.history_file and hub.history_file.exists():
                     hub.history_file.unlink()
@@ -105,8 +166,10 @@ def make_app(history_file: Path | None = HISTORY_FILE) -> web.Application:
     return app
 
 
+sys.path.insert(0, str(ROOT.parent / "src"))
+
+
 def main():
-    sys.path.insert(0, str(ROOT.parent / "src"))
     from mlbot import config
 
     p = argparse.ArgumentParser(description="Neural-network visualizer hub")

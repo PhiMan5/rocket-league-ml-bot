@@ -91,9 +91,15 @@ def make_rlgym_env(stage: Stage | str = "touch") -> RLGym:
 def build_env(stage_name: str = "touch"):
     """Entry point rlgym-ppo calls in each worker process
     (use functools.partial(build_env, stage_name) so it can be pickled)."""
+    import os
+
     from rlgym_ppo.util import RLGymV2GymWrapper
 
-    return RLGymV2GymWrapper(make_rlgym_env(stage_name))
+    if os.environ.get("MLBOT_LIVE", "1") == "0":  # train.py --no-viz turns the live view off
+        return RLGymV2GymWrapper(make_rlgym_env(stage_name))
+    from .live_stream import StreamingWrapper
+
+    return StreamingWrapper(make_rlgym_env(stage_name), stage_name)
 
 
 def action_labels() -> list[str]:

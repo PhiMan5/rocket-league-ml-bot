@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKPOINT_DIR = ROOT / "data" / "checkpoints"
+LIVE_POLICY_FILE = ROOT / "data" / "live_policy.pt"  # newest weights, rewritten every iteration
 
 # --- Environment -----------------------------------------------------------
 TEAM_SIZE = 1  # 1v1 self-play during training

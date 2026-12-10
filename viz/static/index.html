@@ -24,6 +24,18 @@
 </header>
 
 <main>
+  <section class="card wide match-card" id="match-card">
+    <div class="card-head">
+      <h2>Live training match</h2>
+      <p class="hint">One of the simulator's training games, replayed in real time from above. Blue goal is on the left. The network view below follows the blue car with the white outline.</p>
+      <div class="speed" role="group" aria-label="Playback speed">
+        <button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>
+        <button id="skip" class="ghost" title="Jump to the newest match">newest ▸</button>
+      </div>
+    </div>
+    <div class="field-wrap"><canvas id="field"></canvas></div>
+  </section>
+
   <section class="card net-card">
     <div class="card-head">
       <h2>Policy network</h2>

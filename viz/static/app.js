@@ -25,6 +25,13 @@ const state = {
   lastGameMsg: 0,
 };
 
+// While the live training match plays, the network panels follow its watched car.
+function currentActs() {
+  const r = state.acts.replay;
+  if (state.source === "training" && r && Date.now() - r._t < 1500) return r;
+  return state.acts[state.source];
+}
+
 // ---------- helpers ----------
 const $ = (id) => document.getElementById(id);
 const tip = $("tip");
@@ -107,9 +114,7 @@ document.querySelectorAll(".source button").forEach((b) => {
 function setSource(src) {
   state.source = src;
   document.querySelectorAll(".source button").forEach((b) => b.classList.toggle("on", b.dataset.source === src));
-  $("decision-caption").textContent = src === "game"
-    ? "What the bot is doing right now in Rocket League"
-    : "For a sample situation from the latest training batch";
+  $("match-card").hidden = src === "game";
   renderAll();
 }
 
@@ -119,7 +124,7 @@ function drawNetwork() {
   const cv = $("net");
   const [ctx, W, H] = setupCanvas(cv);
   const net = state.network[state.source] || state.network.training || state.network.game;
-  const act = state.acts[state.source];
+  const act = currentActs();
   netLayout = null;
   if (!net) {
     ctx.fillStyle = C.text2; ctx.font = "13px system-ui";
@@ -246,7 +251,11 @@ $("net").addEventListener("mouseleave", hideTip);
 
 // ---------- decision ----------
 function drawDecision() {
-  const act = state.acts[state.source];
+  const act = currentActs();
+  $("decision-caption").textContent = state.source === "game"
+    ? "What the bot is doing right now in Rocket League"
+    : act && act.source === "replay" ? "The watched blue car in the live training match"
+    : "For a sample situation from the latest training batch";
   const ol = $("actions");
   if (!act) { ol.innerHTML = `<li class="empty">No data yet</li>`; $("entropy").textContent = "–"; $("game-info").textContent = ""; return; }
   ol.innerHTML = act.top_actions.map(([idx, label, p]) => `
@@ -269,7 +278,7 @@ function drawDecision() {
 function drawHeatmaps() {
   const box = $("heatmaps");
   const net = state.network[state.source] || state.network.training || state.network.game;
-  const act = state.acts[state.source];
+  const act = currentActs();
   if (!act || !net) { box.innerHTML = `<div class="empty">No activations yet</div>`; return; }
   const names = ["input", ...net.layers.map((l) => l.name)];
   if (box.children.length !== act.layers.length || box.querySelector(".empty")) {
@@ -294,7 +303,7 @@ function drawHeatmaps() {
   });
 }
 function heatTip(ev) {
-  const cv = ev.target, m = cv._meta; const act = state.acts[state.source];
+  const cv = ev.target, m = cv._meta; const act = currentActs();
   const net = state.network[state.source] || state.network.training || state.network.game;
   if (!m || !act) return;
   const r = cv.getBoundingClientRect();
@@ -429,12 +438,137 @@ function drawHeader() {
   $("s-reward").textContent = fmtNum(last["Policy Reward"]);
 }
 
+// ---------- live training match ----------
+const TEAM_RGB = ["#338ced", "#e76624"];
+const live = { queue: [], ep: null, start: 0, speed: 1, lastReq: 0, lastFrame: -1 };
+function queueEpisode(ep) {
+  live.queue.push(ep);
+  if (live.queue.length > 2) live.queue.shift(); // keep only the newest ones
+}
+document.querySelectorAll(".speed button[data-speed]").forEach((b) => b.addEventListener("click", () => {
+  const f = liveFrame();
+  live.speed = +b.dataset.speed;
+  if (live.ep) live.start = performance.now() - (f / live.ep.fps) * 1000 / live.speed;
+  document.querySelectorAll(".speed button[data-speed]").forEach((x) => x.classList.toggle("on", x === b));
+}));
+$("skip").addEventListener("click", () => { if (live.queue.length) nextEpisode(); });
+function nextEpisode() {
+  live.ep = live.queue.pop() || null; live.queue.length = 0;
+  live.start = performance.now(); live.lastFrame = -1;
+}
+function liveFrame() {
+  if (!live.ep) return 0;
+  return (performance.now() - live.start) / 1000 * live.ep.fps * live.speed;
+}
+function stepLive() {
+  if (state.source === "game") return;
+  const ep = live.ep;
+  const n = ep ? ep.frames.length : 0;
+  const hold = ep ? 1.5 * ep.fps : 0; // show the final frame (goal!) for 1.5 s
+  if ((!ep || liveFrame() >= n - 1 + hold) && live.queue.length) nextEpisode();
+  drawField();
+  // ask the hub for the network's activations on the shown frame, ~8x per second
+  if (live.ep && ws && ws.readyState === 1 && performance.now() - live.lastReq > 125) {
+    const f = Math.min(Math.floor(liveFrame()), live.ep.actions.length - 1);
+    if (f !== live.lastFrame && f >= 0) {
+      ws.send(JSON.stringify({ type: "replay-frame", episode: live.ep.id, frame: f }));
+      live.lastFrame = f; live.lastReq = performance.now();
+    }
+  }
+}
+function drawField() {
+  const cv = $("field");
+  const [ctx, W, H] = setupCanvas(cv);
+  const ep = live.ep;
+  // game y (goal to goal) runs left->right, game x runs top->bottom
+  const s = Math.min((W - 20) / 12200, (H - 20) / 8400);
+  const P = (x, y) => [W / 2 + y * s, H / 2 + x * s];
+  // goals
+  [[-1, 0], [1, 1]].forEach(([side, team]) => {
+    const [gx0, gy0] = P(-893, side * 5120), [gx1, gy1] = P(893, side * 6000);
+    ctx.fillStyle = TEAM_RGB[team] + "33";
+    ctx.fillRect(Math.min(gx0, gx1), gy0, Math.abs(gx1 - gx0), gy1 - gy0);
+  });
+  // field outline (octagon with cut corners)
+  const c = 1152, X = 4096, Y = 5120;
+  const pts = [[-X + c, -Y], [X - c, -Y], [X, -Y + c], [X, Y - c], [X - c, Y], [-X + c, Y], [-X, Y - c], [-X, -Y + c]];
+  ctx.beginPath(); pts.forEach(([x, y], i) => { const [px, py] = P(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+  ctx.closePath(); ctx.fillStyle = "#1d1f1d"; ctx.fill(); ctx.strokeStyle = "#3a3a3a"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = "#2e2e2e"; ctx.lineWidth = 1;
+  let [ax, ay] = P(-X, 0), [bx, by] = P(X, 0);
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  const [ccx, ccy] = P(0, 0); ctx.beginPath(); ctx.arc(ccx, ccy, 1000 * s, 0, 7); ctx.stroke();
+
+  if (!ep) {
+    ctx.fillStyle = C.text2; ctx.font = "13px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("Waiting for a training match… (starts a few seconds after train.py)", W / 2, H / 2 - 40);
+    return;
+  }
+  const fr = Math.min(liveFrame(), ep.frames.length - 1);
+  const i0 = Math.floor(fr), i1 = Math.min(i0 + 1, ep.frames.length - 1), t = fr - i0;
+  const A = ep.frames[i0], B = ep.frames[i1];
+  const lerp = (k) => A[k] + (B[k] - A[k]) * t;
+  // boost pads
+  const mask = A[3];
+  ep.pads.forEach(([x, y, big], k) => {
+    const [px, py] = P(x, y);
+    ctx.beginPath(); ctx.arc(px, py, (big ? 160 : 90) * s, 0, 7);
+    ctx.fillStyle = (Math.floor(mask / 2 ** k) % 2) ? "#f2a600" : "#3a3a3a"; ctx.fill();
+  });
+  // ball trail
+  ctx.strokeStyle = "rgba(239,239,239,0.25)"; ctx.lineWidth = 2; ctx.beginPath();
+  for (let k = Math.max(0, i0 - 15); k <= i0; k++) {
+    const [px, py] = P(ep.frames[k][0], ep.frames[k][1]);
+    k === Math.max(0, i0 - 15) ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  // cars
+  ep.cars.forEach((car, ci) => {
+    const o = 5 + ci * 6;
+    const flags = A[o + 5];
+    if (flags & 1) return; // demolished
+    const [px, py] = P(lerp(o), lerp(o + 1));
+    let yaw = A[o + 3], yb = B[o + 3];
+    if (Math.abs(yb - yaw) < Math.PI) yaw += (yb - yaw) * t;
+    const z = lerp(o + 2), air = flags & 2, scale = 1 + Math.min(z, 2000) / 2500;
+    const L = Math.max(14, 118 * s * scale), Wd = Math.max(10, 84 * s * scale);
+    if (air) { ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(px - L / 2, py - Wd / 2, L, Wd); }
+    ctx.save(); ctx.translate(px, py); ctx.rotate(Math.atan2(Math.cos(yaw), Math.sin(yaw)));
+    ctx.fillStyle = TEAM_RGB[car.team];
+    ctx.beginPath(); ctx.roundRect(-L / 2, -Wd / 2, L, Wd, 3); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillRect(L / 2 - 4, -Wd / 4, 3, Wd / 2); // nose
+    if (car.watched) { ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.strokeRect(-L / 2 - 3, -Wd / 2 - 3, L + 6, Wd + 6); }
+    ctx.restore();
+    if (flags & 4) { ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, L, 0, 7); ctx.stroke(); }
+    // boost bar
+    const boost = A[o + 4];
+    ctx.fillStyle = "#333"; ctx.fillRect(px - 15, py + Wd / 2 + 6, 30, 4);
+    ctx.fillStyle = "#f2a600"; ctx.fillRect(px - 15, py + Wd / 2 + 6, 30 * boost / 100, 4);
+    if (air) { ctx.fillStyle = C.text2; ctx.font = "10px system-ui"; ctx.textAlign = "center"; ctx.fillText(`${Math.round(z)} uu`, px, py - Wd / 2 - 8); }
+  });
+  // ball (shadow, then ball scaled by height)
+  const bxp = lerp(0), byp = lerp(1), bz = lerp(2);
+  const [qx, qy] = P(bxp, byp);
+  const br = Math.max(6, 93 * s * (1 + Math.min(bz, 2000) / 1500));
+  ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.beginPath(); ctx.arc(qx, qy, Math.max(5, 93 * s), 0, 7); ctx.fill();
+  ctx.fillStyle = "#efefef"; ctx.beginPath(); ctx.arc(qx, qy - Math.min(bz, 2000) * s * 0.15, br, 0, 7); ctx.fill();
+  // info line
+  const secs = (f) => `${Math.floor(f / ep.fps / 60)}:${String(Math.floor(f / ep.fps) % 60).padStart(2, "0")}`;
+  ctx.fillStyle = C.text; ctx.font = "12px system-ui"; ctx.textAlign = "left";
+  ctx.fillText(`stage ${ep.stage || "–"}   ·   ${secs(fr)} / ${secs(ep.frames.length - 1)}   ·   reward of watched car ${A[4].toFixed(1)}   ·   ${live.speed}×`, 10, 18);
+  if (fr >= ep.frames.length - 1 && ep.goal_team !== null && ep.goal_team !== undefined) {
+    ctx.font = "700 28px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = TEAM_RGB[ep.goal_team];
+    ctx.fillText(`GOAL ${ep.goal_team === 0 ? "BLUE" : "ORANGE"}!`, W / 2, H / 2);
+  }
+}
+
 // ---------- render loop (throttled to animation frames) ----------
 let dirty = { net: true, charts: true };
 function renderAll() { dirty.net = dirty.charts = true; }
 function frame() {
   if (dirty.net) { drawNetwork(); drawDecision(); drawHeatmaps(); drawLayers(); drawHeader(); dirty.net = false; }
   if (dirty.charts) { if (!OVERLAY) drawCharts(); drawHeader(); dirty.charts = false; }
+  if (!OVERLAY) stepLive();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -456,7 +590,9 @@ function connect() {
       case "metrics": state.history.push({ timestep: msg.timestep, time: msg.time, ...msg.values });
         if (state.history.length > 20000) state.history.shift(); dirty.charts = true; break;
       case "network": state.network[msg.source] = msg; dirty.net = true; break;
+      case "episode": queueEpisode(msg); break;
       case "activations":
+        msg._t = Date.now();
         state.acts[msg.source] = msg; dirty.net = true;
         if (msg.source === "game") {
           state.lastGameMsg = Date.now();
