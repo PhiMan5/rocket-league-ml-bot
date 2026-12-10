@@ -34,6 +34,8 @@ def parse_args():
                    help="override the stage's steps collected per PPO iteration")
     p.add_argument("--minibatch", type=int, default=50_000,
                    help="PPO minibatch size; lower it if you run out of GPU memory (doesn't change learning)")
+    p.add_argument("--epochs", type=int, default=2,
+                   help="PPO passes over each batch (1 = faster updates, 2-3 = more learning per sample)")
     p.add_argument("--lr", type=float, default=None, help="override the stage's learning rate")
     p.add_argument("--save-every", type=float, default=5e6, help="checkpoint every N steps")
     p.add_argument("--fresh", action="store_true", help="ignore old checkpoints and start from scratch")
@@ -44,30 +46,38 @@ def parse_args():
     return p.parse_args()
 
 
-def attach_visualizer(learner, url: str, stage_name: str = ""):
-    """Wrap PPO's learn() so every iteration sends the network state to the dashboard."""
+def attach_visualizer(learner, url: str, stage_name: str = "", enabled: bool = True):
+    """Wrap PPO's learn() so every iteration sends the network state to the dashboard
+    and prints where the time goes (simulation vs. network update)."""
     import numpy as np
 
     from mlbot.snapshot import NetworkSnapshotter, metrics_message
     from mlbot.viz_client import VizPublisher
 
-    pub = VizPublisher(url)
+    pub = VizPublisher(url, enabled=enabled)
     snap = NetworkSnapshotter("training")
     ppo = learner.ppo_learner
     original_learn = ppo.learn
     rng = np.random.default_rng(0)
     started = time.time()
-    last = {"t": time.time(), "ts": learner.agent.cumulative_timesteps}
+    last = {"t": time.time(), "ts": learner.agent.cumulative_timesteps, "end": time.time()}
 
     pub.publish(snap.network_message(ppo.policy, learner.agent.cumulative_timesteps))
 
     def learn_and_publish(exp):
+        t_update = time.time()
         report = original_learn(exp)
+        update_s = time.time() - t_update
         try:
             ts = int(learner.agent.cumulative_timesteps)
             now = time.time()
-            sps = (ts - last["ts"]) / max(now - last["t"], 1e-6)
+            steps = ts - last["ts"]
+            sps = steps / max(now - last["t"], 1e-6)
+            collect_s = max(t_update - last["end"], 1e-6)  # simulation + inference (+ GAE)
             last.update(t=now, ts=ts)
+            print(f"[speed] {sps:,.0f} steps/s overall | simulating {collect_s:.1f}s "
+                  f"({steps / collect_s:,.0f} steps/s) | network update {update_s:.1f}s "
+                  f"({update_s / max(collect_s + update_s, 1e-6):.0%} of the time)")
 
             states = exp.states
             n = len(states)
@@ -78,6 +88,9 @@ def attach_visualizer(learner, url: str, stage_name: str = ""):
             values = dict(report)
             values["Policy Reward"] = learner.agent.average_reward
             values["Steps per Second"] = sps
+            values["Simulation Steps per Second"] = steps / collect_s
+            values["Collection Seconds"] = collect_s
+            values["Update Seconds"] = update_s
             values["Training Hours"] = (now - started) / 3600
             values["Stage"] = [st.name for st in STAGES].index(stage_name) + 1 if stage_name else None
             values["Mean Step Reward"] = float(exp.rewards.mean().item()) if len(exp.rewards) else None
@@ -88,6 +101,7 @@ def attach_visualizer(learner, url: str, stage_name: str = ""):
                 pub.publish(snap.activations_message(ppo.policy, batch[0], batch=batch, timestep=ts))
         except Exception as e:  # visualisation must never kill a training run
             print(f"[viz] snapshot failed: {e!r}")
+        last["end"] = time.time()
         return report
 
     ppo.learn = learn_and_publish
@@ -128,7 +142,7 @@ def run_stage(args, load_from: Path | None, stage, policy_layers, critic_layers,
         policy_layer_sizes=policy_layers,
         critic_layer_sizes=critic_layers,
         ppo_ent_coef=stage.ent_coef,
-        ppo_epochs=2,
+        ppo_epochs=args.epochs,
         gae_gamma=stage.gamma,
         policy_lr=lr,
         critic_lr=lr,
@@ -144,8 +158,7 @@ def run_stage(args, load_from: Path | None, stage, policy_layers, critic_layers,
         wandb_project_name="rocket-league-ml-bot",
         device=args.device,
     )
-    if not args.no_viz:
-        attach_visualizer(learner, args.viz_url, stage.name)
+    attach_visualizer(learner, args.viz_url, stage.name, enabled=not args.no_viz)
     interrupted = False
     try:
         learner.learn()

@@ -349,7 +349,10 @@ const CHARTS = [
   ["Mean KL Divergence", "KL divergence (update size)"],
   ["SB3 Clip Fraction", "PPO clip fraction"],
   ["Policy Update Magnitude", "Policy update magnitude"],
-  ["Steps per Second", "Simulator steps per second"],
+  ["Steps per Second", "Steps per second (overall)"],
+  ["Simulation Steps per Second", "Steps per second while simulating"],
+  ["Collection Seconds", "Seconds simulating per iteration"],
+  ["Update Seconds", "Seconds updating the network per iteration"],
 ];
 function ema(values, alpha) {
   let s = null; return values.map((v) => (v === null || v === undefined ? s : (s = s === null ? v : s + alpha * (v - s))));
