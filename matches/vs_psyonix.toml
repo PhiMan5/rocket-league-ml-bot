@@ -1,0 +1,23 @@
+#:schema https://rlbot.org/schemas/match.json
+# ML bot (blue) vs a built-in Psyonix bot (orange). Change skill to Beginner, Rookie, Pro or AllStar.
+[rlbot]
+launcher = "Steam"          # "Epic" if you own the game on the Epic Games Store
+auto_start_agents = true
+
+[match]
+game_mode = "Soccar"
+game_map_upk = "Stadium_P"
+enable_rendering = true
+existing_match_behavior = "Restart"
+
+[mutators]
+match_length = "FiveMinutes"
+
+[[cars]]
+config_file = "../bot/bot.toml"
+team = "blue"
+
+[[cars]]
+type = "Psyonix"
+skill = "Rookie"
+team = "orange"

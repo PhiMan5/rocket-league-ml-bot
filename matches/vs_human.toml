@@ -1,0 +1,22 @@
+#:schema https://rlbot.org/schemas/match.json
+# You (blue) vs the ML bot (orange).
+[rlbot]
+launcher = "Steam"          # "Epic" if you own the game on the Epic Games Store
+auto_start_agents = true
+
+[match]
+game_mode = "Soccar"
+game_map_upk = "Stadium_P"
+enable_rendering = true     # shows the in-game neural-net HUD
+existing_match_behavior = "Restart"
+
+[mutators]
+match_length = "Unlimited"
+
+[[cars]]
+type = "Human"
+team = "blue"
+
+[[cars]]
+config_file = "../bot/bot.toml"
+team = "orange"

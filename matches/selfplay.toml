@@ -1,0 +1,22 @@
+#:schema https://rlbot.org/schemas/match.json
+# ML bot vs itself (both cars load the newest checkpoint). Spectate and watch the HUD.
+[rlbot]
+launcher = "Steam"          # "Epic" if you own the game on the Epic Games Store
+auto_start_agents = true
+
+[match]
+game_mode = "Soccar"
+game_map_upk = "Stadium_P"
+enable_rendering = true
+existing_match_behavior = "Restart"
+
+[mutators]
+match_length = "FiveMinutes"
+
+[[cars]]
+config_file = "../bot/bot.toml"
+team = "blue"
+
+[[cars]]
+config_file = "../bot/bot.toml"
+team = "orange"

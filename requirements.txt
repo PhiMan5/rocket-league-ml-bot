@@ -1,0 +1,10 @@
+# PyTorch is installed separately by scripts\setup.bat (CUDA build for NVIDIA GPUs).
+rlgym[rl-sim]==2.0.1
+rocketsim==2.2.1
+rlgym-ppo @ https://github.com/AechPro/rlgym-ppo/archive/4ffd2e924198bf4b2d59f4bf280b29919d7c07ea.zip
+rlgym-rlbot==0.3.0
+rlbot==2.0.0b52
+numpy<2
+aiohttp>=3.9
+pytest>=8
+pytest-aiohttp>=1.0
