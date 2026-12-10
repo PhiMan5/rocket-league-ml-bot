@@ -27,4 +27,4 @@ def test_streamer_records_an_episode(monkeypatch):
     assert ep["type"] == "episode"
     assert len(ep["frames"]) == len(ep["actions"]) + 1 == len(ep["obs"]) + 1
     assert len(ep["obs"][0]) == 172 and len(ep["pads"]) == 34
-    assert len(ep["frames"][0]) == 5 + 6 * len(ep["cars"])
+    assert len(ep["frames"][0]) == 5 + live_stream.CAR_STRIDE * len(ep["cars"])

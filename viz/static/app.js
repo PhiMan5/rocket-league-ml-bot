@@ -440,7 +440,25 @@ function drawHeader() {
 
 // ---------- live training match ----------
 const TEAM_RGB = ["#338ced", "#e76624"];
-const live = { queue: [], ep: null, start: 0, speed: 1, lastReq: 0, lastFrame: -1 };
+const live = { queue: [], ep: null, start: 0, speed: 1, lastReq: 0, lastFrame: -1,
+  view: localStorage.getItem("mlbot-view") || "3d", cam: "overview", field3d: null, loading3d: false, failed3d: false };
+function setView(v) {
+  live.view = v; localStorage.setItem("mlbot-view", v);
+  document.querySelectorAll("[data-view]").forEach((x) => x.classList.toggle("on", x.dataset.view === v));
+  $("field").hidden = v !== "2d"; $("field3d").hidden = v !== "3d"; $("cam-buttons").hidden = v !== "3d";
+  if (v === "3d" && !live.field3d && !live.loading3d) {
+    live.loading3d = true;
+    import("/static/field3d.js")
+      .then((m) => { live.field3d = m.createField3D($("field3d")); })
+      .catch((e) => { console.error("3D view unavailable", e); live.failed3d = true; setView("2d"); });
+  }
+}
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => {
+  live.cam = b.dataset.cam;
+  document.querySelectorAll("[data-cam]").forEach((x) => x.classList.toggle("on", x === b));
+}));
+setView(live.view);
 function queueEpisode(ep) {
   live.queue.push(ep);
   if (live.queue.length > 2) live.queue.shift(); // keep only the newest ones
@@ -466,7 +484,11 @@ function stepLive() {
   const n = ep ? ep.frames.length : 0;
   const hold = ep ? 1.5 * ep.fps : 0; // show the final frame (goal!) for 1.5 s
   if ((!ep || liveFrame() >= n - 1 + hold) && live.queue.length) nextEpisode();
-  drawField();
+  if (live.view === "3d" && live.field3d) {
+    live.field3d.resize();
+    if (live.ep) live.field3d.update(live.ep, Math.min(liveFrame(), live.ep.frames.length - 1), live.cam);
+  } else if (live.view === "2d") drawField();
+  updateLiveInfo();
   // ask the hub for the network's activations on the shown frame, ~8x per second
   if (live.ep && ws && ws.readyState === 1 && performance.now() - live.lastReq > 125) {
     const f = Math.min(Math.floor(liveFrame()), live.ep.actions.length - 1);
@@ -475,6 +497,17 @@ function stepLive() {
       live.lastFrame = f; live.lastReq = performance.now();
     }
   }
+}
+function updateLiveInfo() {
+  const ep = live.ep, info = $("live-info"), goal = $("live-goal");
+  if (!ep) { info.textContent = "Waiting for a training match… (starts a few seconds after train.py)"; goal.textContent = ""; return; }
+  const n = ep.frames.length, fr = Math.min(liveFrame(), n - 1);
+  const secs = (f) => `${Math.floor(f / ep.fps / 60)}:${String(Math.floor(f / ep.fps) % 60).padStart(2, "0")}`;
+  const A = ep.frames[Math.floor(fr)];
+  info.textContent = `stage ${ep.stage || "–"}  ·  ${secs(fr)} / ${secs(n - 1)}  ·  reward of watched car ${A[4].toFixed(1)}  ·  ${live.speed}×`;
+  const scored = fr >= n - 1 && ep.goal_team !== null && ep.goal_team !== undefined;
+  goal.textContent = scored ? `GOAL ${ep.goal_team === 0 ? "BLUE" : "ORANGE"}!` : "";
+  goal.style.color = scored ? TEAM_RGB[ep.goal_team] : "";
 }
 function drawField() {
   const cv = $("field");
@@ -499,11 +532,7 @@ function drawField() {
   ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
   const [ccx, ccy] = P(0, 0); ctx.beginPath(); ctx.arc(ccx, ccy, 1000 * s, 0, 7); ctx.stroke();
 
-  if (!ep) {
-    ctx.fillStyle = C.text2; ctx.font = "13px system-ui"; ctx.textAlign = "center";
-    ctx.fillText("Waiting for a training match… (starts a few seconds after train.py)", W / 2, H / 2 - 40);
-    return;
-  }
+  if (!ep) return;
   const fr = Math.min(liveFrame(), ep.frames.length - 1);
   const i0 = Math.floor(fr), i1 = Math.min(i0 + 1, ep.frames.length - 1), t = fr - i0;
   const A = ep.frames[i0], B = ep.frames[i1];
@@ -524,7 +553,7 @@ function drawField() {
   ctx.stroke();
   // cars
   ep.cars.forEach((car, ci) => {
-    const o = 5 + ci * 6;
+    const o = 5 + ci * (ep.car_stride || 6);
     const flags = A[o + 5];
     if (flags & 1) return; // demolished
     const [px, py] = P(lerp(o), lerp(o + 1));
@@ -552,14 +581,6 @@ function drawField() {
   const br = Math.max(6, 93 * s * (1 + Math.min(bz, 2000) / 1500));
   ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.beginPath(); ctx.arc(qx, qy, Math.max(5, 93 * s), 0, 7); ctx.fill();
   ctx.fillStyle = "#efefef"; ctx.beginPath(); ctx.arc(qx, qy - Math.min(bz, 2000) * s * 0.15, br, 0, 7); ctx.fill();
-  // info line
-  const secs = (f) => `${Math.floor(f / ep.fps / 60)}:${String(Math.floor(f / ep.fps) % 60).padStart(2, "0")}`;
-  ctx.fillStyle = C.text; ctx.font = "12px system-ui"; ctx.textAlign = "left";
-  ctx.fillText(`stage ${ep.stage || "–"}   ·   ${secs(fr)} / ${secs(ep.frames.length - 1)}   ·   reward of watched car ${A[4].toFixed(1)}   ·   ${live.speed}×`, 10, 18);
-  if (fr >= ep.frames.length - 1 && ep.goal_team !== null && ep.goal_team !== undefined) {
-    ctx.font = "700 28px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = TEAM_RGB[ep.goal_team];
-    ctx.fillText(`GOAL ${ep.goal_team === 0 ? "BLUE" : "ORANGE"}!`, W / 2, H / 2);
-  }
 }
 
 // ---------- render loop (throttled to animation frames) ----------

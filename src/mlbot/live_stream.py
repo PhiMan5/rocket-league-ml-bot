@@ -23,6 +23,8 @@ from .viz_client import VizPublisher
 LOCK_PORT = config.VIZ_PORT + 1  # a UDP port on localhost used only as a "who streams" lock
 FPS = 120 / config.ACTION_REPEAT  # one frame per policy step = 15 per second of game time
 MAX_FRAMES = int(FPS * 120)  # send long episodes in 2-minute chunks
+# per car and frame: x, y, z, yaw, boost, flags (1 demoed, 2 in air, 4 touched ball), forward xyz, up xyz
+CAR_STRIDE = 12
 
 _lock_socket: socket.socket | None = None
 
@@ -88,9 +90,11 @@ class StreamingWrapper(RLGymV2GymWrapper):
         for i in range(len(self.agent_map)):
             car = state.cars[self.agent_map[i]]
             p = car.physics.position
+            fw, up = car.physics.forward, car.physics.up
             f += [round(float(p[0])), round(float(p[1])), round(float(p[2])),
                   round(float(car.physics.yaw), 3), round(float(car.boost_amount)),
-                  int(bool(car.is_demoed)) | (int(not car.on_ground) << 1) | (int(car.ball_touches > 0) << 2)]
+                  int(bool(car.is_demoed)) | (int(not car.on_ground) << 1) | (int(car.ball_touches > 0) << 2),
+                  *(round(float(v), 3) for v in (*fw, *up))]
         return f
 
     def _send(self, goal_team=None):
@@ -103,6 +107,7 @@ class StreamingWrapper(RLGymV2GymWrapper):
             "id": uuid.uuid4().hex[:8],
             "time": time.time(),
             "fps": FPS,
+            "car_stride": CAR_STRIDE,
             "stage": self.stage_name,
             "cars": self._cars,
             "pads": _pads_payload(),
