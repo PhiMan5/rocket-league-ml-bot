@@ -33,8 +33,9 @@ function makeCar(team) {
 }
 
 export function createField3D(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  // Kept deliberately cheap: training shares this GPU.
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
+  renderer.setPixelRatio(1);
   renderer.setClearColor(0x161616);
   container.appendChild(renderer.domElement);
   renderer.domElement.style.display = "block";
