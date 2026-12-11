@@ -211,8 +211,11 @@ function drawNetwork() {
   // top actions on the right
   if (act && act.top_actions) {
     ctx.textAlign = "left";
+    const usedY = []; // several actions can share one drawn output node: don't stack their labels
     act.top_actions.slice(0, 3).forEach(([idx, label, p], k) => {
       const node = nodes[nodes.length - 1][Math.floor(idx / bsz[bsz.length - 1])];
+      if (usedY.some(y => Math.abs(y - node.y) < 14)) return;
+      usedY.push(node.y);
       ctx.fillStyle = k === 0 ? C.text : C.text2;
       ctx.font = (k === 0 ? "600 " : "") + "12px system-ui";
       const maxW = right - r - 16;
