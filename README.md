@@ -192,4 +192,4 @@ This project is licensed under the [MIT License](LICENSE).
 
 Third-party code: `viz/static/vendor/three/` contains [three.js](https://threejs.org/) r187, copyright the three.js authors, also MIT licensed. Its license is in `viz/static/vendor/three/LICENSE`. Python dependencies (RLGym, rlgym-ppo, RocketSim, RLBot, PyTorch, aiohttp, NumPy) are installed from their own sources and keep their own licenses.
 
-This is a fan project. It is not affiliated with or endorsed by Psyonix or Epic Games. Rocket League is a trademark of Psyonix LLC. This repository contains no game files or assets: the 3D view in the dashboard is drawn from simple shapes, and RocketSim needs its own collision meshes, which are not included here.
+This is a fan project. It is not affiliated with or endorsed by Psyonix or Epic Games. Rocket League is a trademark of Psyonix LLC. This repository contains no game files or assets: the 3D view in the dashboard is drawn from simple shapes, and no collision meshes or other files from the game are included.
