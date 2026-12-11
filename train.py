@@ -73,6 +73,14 @@ def attach_visualizer(learner, url: str, stage_name: str = "", enabled: bool = T
     ppo = learner.ppo_learner
     original_learn = ppo.learn
     rng = np.random.default_rng(0)
+    # Training time adds up across restarts (stored in data/training_time.json)
+    time_file = config.ROOT / "data" / "training_time.json"
+    try:
+        import json
+
+        previous_s = float(json.loads(time_file.read_text())["seconds"])
+    except (OSError, ValueError, KeyError):
+        previous_s = 0.0
     started = time.time()
     last = {"t": time.time(), "ts": learner.agent.cumulative_timesteps, "end": time.time()}
 
@@ -105,7 +113,15 @@ def attach_visualizer(learner, url: str, stage_name: str = "", enabled: bool = T
             values["Simulation Steps per Second"] = steps / collect_s
             values["Collection Seconds"] = collect_s
             values["Update Seconds"] = update_s
-            values["Training Hours"] = (now - started) / 3600
+            total_s = previous_s + (now - started)
+            values["Training Hours"] = total_s / 3600
+            try:
+                import json
+
+                time_file.parent.mkdir(parents=True, exist_ok=True)
+                time_file.write_text(json.dumps({"seconds": total_s}))
+            except OSError:
+                pass
             values["Stage"] = [st.name for st in STAGES].index(stage_name) + 1 if stage_name else None
             values["Mean Step Reward"] = float(exp.rewards.mean().item()) if len(exp.rewards) else None
 
