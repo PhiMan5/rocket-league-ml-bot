@@ -60,6 +60,26 @@ def parse_args():
     return p.parse_args()
 
 
+def _hours_from_history() -> float:
+    """Older versions restarted the clock with every run: add up each run's
+    final "Training Hours" from the dashboard history instead."""
+    import json
+
+    total, last = 0.0, 0.0
+    try:
+        with open(config.ROOT / "data" / "metrics_history.jsonl", encoding="utf-8") as f:
+            for line in f:
+                h = json.loads(line).get("Training Hours")
+                if h is None:
+                    continue
+                if h < last:  # a new run started
+                    total += last
+                last = h
+    except (OSError, ValueError):
+        return 0.0
+    return total + last
+
+
 def attach_visualizer(learner, url: str, stage_name: str = "", enabled: bool = True):
     """Wrap PPO's learn() so every iteration sends the network state to the dashboard
     and prints where the time goes (simulation vs. network update)."""
@@ -80,7 +100,7 @@ def attach_visualizer(learner, url: str, stage_name: str = "", enabled: bool = T
 
         previous_s = float(json.loads(time_file.read_text())["seconds"])
     except (OSError, ValueError, KeyError):
-        previous_s = 0.0
+        previous_s = _hours_from_history() * 3600
     started = time.time()
     last = {"t": time.time(), "ts": learner.agent.cumulative_timesteps, "end": time.time()}
 
