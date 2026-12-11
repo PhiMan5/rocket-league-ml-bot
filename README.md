@@ -36,7 +36,7 @@ A Rocket League bot that teaches itself to play through reinforcement learning, 
 scripts\setup.bat
 ```
 
-The script creates `.venv`, installs PyTorch with CUDA for your GPU, and installs RLGym, RocketSim, rlgym-ppo and RLBot. At the end it should print `GPU: NVIDIA GeForce RTX 2060 SUPER`. If it says `NOT FOUND`, update the NVIDIA driver and run the script again.
+The script creates `.venv`, installs PyTorch with CUDA for your GPU, and installs RLGym, RocketSim, rlgym-ppo and RLBot. At the end it should print `GPU: "YOUR GPU"`. If it says `NOT FOUND`, update the NVIDIA driver and run the script again.
 
 Check that everything fits together (no game needed):
 
