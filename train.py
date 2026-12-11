@@ -21,10 +21,24 @@ from mlbot import config  # noqa: E402
 from mlbot.stages import STAGES  # noqa: E402
 
 
+def default_n_proc() -> int:
+    """More processes than CPU threads keeps the CPU busy while others wait for the
+    GPU, but each process needs ~0.85 GB of RAM on Windows (it loads PyTorch)."""
+    threads = os.cpu_count() or 4
+    try:
+        import psutil
+
+        ram_gb = psutil.virtual_memory().total / 1024**3
+        by_ram = int((ram_gb - 4) / 0.85)
+    except ImportError:
+        by_ram = threads
+    return max(1, min(32, threads + 2, by_ram))
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--n-proc", type=int, default=max(1, min(32, (os.cpu_count() or 4) - 2)),
-                   help="parallel simulator processes (default: CPU cores - 2). Raise until CPU is ~100%%")
+    p.add_argument("--n-proc", type=int, default=default_n_proc(),
+                   help="parallel simulator processes (default: CPU threads + 2, limited by RAM at ~0.85 GB each)")
     p.add_argument("--stage", choices=[s.name for s in STAGES], default=None,
                    help="force a curriculum stage (default: chosen from timesteps trained, advances automatically)")
     p.add_argument("--net", choices=sorted(config.NETWORK_PRESETS), default=None,

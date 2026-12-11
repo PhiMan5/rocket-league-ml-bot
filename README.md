@@ -96,7 +96,7 @@ If the bot is clearly ahead of the schedule (it scores at 40M, say), jump ahead 
 
 | Setting | Default | Why / when to change |
 |---|---|---|
-| `--n-proc` | CPU threads − 2 (= **10** on a 3600X) | RocketSim runs on the CPU, so this is the main speed knob. Raise it while Task Manager shows the CPU below ~95%. Each process uses about 300 MB of RAM. |
+| `--n-proc` | CPU threads + 2, limited by RAM (= **14** with 12 threads and 16 GB) | More processes than threads keeps the CPU busy while some wait for the GPU. Each process uses about 0.85 GB of RAM, so watch the RAM in Task Manager: above ~90% Windows starts swapping and everything gets slower. |
 | `--net` | **large** (4 × 1024, ~3.5M weights) with a GPU, **medium** (4 × 512) without | Bigger networks reach a higher skill ceiling but each step costs more. Only matters for a *new* run (`--fresh`). A resumed run keeps its checkpoint's size. |
 | `--minibatch` | 50,000 | Fits in 8 GB of VRAM. Lower it (25,000) if you get CUDA out-of-memory errors. It doesn't change what the bot learns. |
 | `--save-every` | 5M steps | |
