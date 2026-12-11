@@ -2,6 +2,8 @@
 
 A Rocket League bot that teaches itself to play through reinforcement learning, plus a live view of its neural network.
 
+![Dashboard: a live training match in 3D above the policy network, with the bot's current decision on the right](docs/dashboard.jpg)
+
 - **Training:** the bot plays millions of 1v1 self-play games in [RocketSim](https://github.com/ZealanL/RocketSim), a Rocket League physics simulator that runs much faster than real time. It learns with PPO ([rlgym-ppo](https://github.com/AechPro/rlgym-ppo)) on top of [RLGym v2](https://rlgym.org).
 - **Playing:** the trained network drives a real car in Rocket League through [RLBot v5](https://wiki.rlbot.org/v5/). You can play against it, pit it against Psyonix bots, or watch it play itself.
 - **Watching it learn:** a web dashboard shows every layer of the network live, while it trains and while it plays. You see which neurons fire, which weights are strongest, how much each layer changed, and what the bot is about to do. An in-game HUD shows a compact version on top of the game.
