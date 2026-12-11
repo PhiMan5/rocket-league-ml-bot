@@ -441,7 +441,17 @@ function drawHeader() {
 // ---------- live training match ----------
 const TEAM_RGB = ["#338ced", "#e76624"];
 const live = { queue: [], ep: null, start: 0, speed: 1, lastReq: 0, lastFrame: -1,
-  view: localStorage.getItem("mlbot-view") || "3d", cam: "overview", field3d: null, loading3d: false, failed3d: false };
+  view: localStorage.getItem("mlbot-view") || "3d", cam: "overview", field3d: null, loading3d: false, failed3d: false,
+  paused: localStorage.getItem("mlbot-live-paused") === "1", lastDraw: 0 };
+const LIVE_FPS = 30; // the match view is capped so it leaves the GPU to training
+function setPaused(p) {
+  live.paused = p; localStorage.setItem("mlbot-live-paused", p ? "1" : "0");
+  $("pause-live").textContent = p ? "▶ resume" : "⏸ pause";
+  if (!p) { // continue with the newest match (or replay the current one)
+    if (live.queue.length) nextEpisode(); else { live.start = performance.now(); live.lastFrame = -1; }
+  }
+}
+$("pause-live").addEventListener("click", () => setPaused(!live.paused));
 function setView(v) {
   live.view = v; localStorage.setItem("mlbot-view", v);
   document.querySelectorAll("[data-view]").forEach((x) => x.classList.toggle("on", x.dataset.view === v));
@@ -459,6 +469,7 @@ document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click
   document.querySelectorAll("[data-cam]").forEach((x) => x.classList.toggle("on", x === b));
 }));
 setView(live.view);
+setPaused(live.paused);
 function queueEpisode(ep) {
   live.queue.push(ep);
   if (live.queue.length > 2) live.queue.shift(); // keep only the newest ones
@@ -480,6 +491,14 @@ function liveFrame() {
 }
 function stepLive() {
   if (state.source === "game") return;
+  if (live.paused) {
+    $("live-info").textContent = "Paused: the match view uses no GPU now. Training keeps running.";
+    $("live-goal").textContent = "";
+    return;
+  }
+  const now = performance.now();
+  if (now - live.lastDraw < 1000 / LIVE_FPS) return;
+  live.lastDraw = now;
   const ep = live.ep;
   const n = ep ? ep.frames.length : 0;
   const hold = ep ? 1.5 * ep.fps : 0; // show the final frame (goal!) for 1.5 s
